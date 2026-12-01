@@ -5,6 +5,7 @@
  * Détection des échéances critiques et envoi d'emails
  */
 
+import { STATUT_CAUTION_ACTIVE } from "@/lib/cautions/regles";
 import { prisma } from "@/lib/db/prisma";
 import { createEmailTransport, emailConfig } from "@/lib/config/email";
 import {
@@ -41,7 +42,7 @@ export async function getAlertsCautionsExpiring(): Promise<
           lte: in30Days,
         },
         // Uniquement les cautions actives (exclure libérées, expirées, appelées)
-        statut: "ACTIVE",
+        statut: STATUT_CAUTION_ACTIVE,
       },
       include: {
         marche: {

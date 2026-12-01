@@ -33,6 +33,8 @@ const ALLOWED_EXTENSIONS = [
   'txt', 'csv', 'zip',
 ] as const;
 
+const RATTACHEMENT_UNIQUE = 'Un document se rattache à un marché ou à une opportunité, pas aux deux'
+
 const SELECT_LIGNE = {
   id: true,
   storagePath: true,
@@ -179,9 +181,12 @@ export async function getUploadUrl(params: {
   type: TypeDocument
   fileName: string
   marcheId?: string
+  /** Dépôt sur une opportunité : le fichier reste dans le dossier « general » (chemin attendu des versions). */
+  opportuniteId?: string
 }): Promise<ActionResult<{ signedUrl: string; storagePath: string }>> {
   try {
     await requireMarcheWrite()
+    if (params.marcheId && params.opportuniteId) return { success: false, error: RATTACHEMENT_UNIQUE }
 
     // Validation de l'extension du fichier
     const ext = params.fileName.split('.').pop()?.toLowerCase() ?? '';
@@ -226,10 +231,12 @@ export async function saveDocumentMetadata(params: {
   description?: string
   dateValidite?: string
   marcheId?: string
+  opportuniteId?: string
   tags?: string
 }): Promise<ActionResult<Document>> {
   try {
     const session = await requireMarcheWrite()
+    if (params.marcheId && params.opportuniteId) return { success: false, error: RATTACHEMENT_UNIQUE }
 
     const documentData: Prisma.DocumentCreateInput = {
       nom: params.nom,
@@ -245,6 +252,7 @@ export async function saveDocumentMetadata(params: {
       tags: params.tags ? params.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
       user: { connect: { id: session.user.id } },
       ...(params.marcheId && { marche: { connect: { id: params.marcheId } } }),
+      ...(params.opportuniteId && { opportunite: { connect: { id: params.opportuniteId } } }),
     }
 
     const document = await prisma.document.create({
@@ -258,6 +266,9 @@ export async function saveDocumentMetadata(params: {
     revalidatePath('/documents')
     if (params.marcheId) {
       revalidatePath(`/marches/${params.marcheId}`)
+    }
+    if (params.opportuniteId) {
+      revalidatePath(`/opportunites/${params.opportuniteId}`)
     }
 
     await logAction({
@@ -360,6 +371,7 @@ export async function uploadDocumentVersion(
           documentParentId: parent.id,
           userId: session.user.id,
           marcheId: parent.marcheId,
+          opportuniteId: parent.opportuniteId,
         },
         include: {
           user: {
@@ -520,6 +532,7 @@ export async function saveDocumentVersionMetadata(params: {
             documentParentId: racine.id,
             userId: session.user.id,
             marcheId: parent.marcheId,
+            opportuniteId: parent.opportuniteId,
           },
           include: {
             user: { select: { id: true, name: true, role: true } },
@@ -662,6 +675,9 @@ export async function getAllDocuments(
       marche: {
         select: { id: true, numero: true, objet: true },
       },
+      opportunite: {
+        select: { id: true, reference: true, objet: true },
+      },
     } satisfies Prisma.DocumentInclude
 
     // Tri global validé (liste fermée) ; défaut : date décroissante
@@ -781,6 +797,26 @@ export async function getDocumentsByMarche(
       success: false,
       error: error instanceof Error ? error.message : 'Erreur serveur',
     }
+  }
+}
+
+/**
+ * RÉCUPÉRER DOCUMENTS PAR OPPORTUNITÉ (PV d'ouverture d'une offre, notamment non retenue)
+ */
+export async function getDocumentsByOpportunite(
+  opportuniteId: string
+): Promise<ActionResult<Document[]>> {
+  try {
+    await requireAuth()
+    const documents = await prisma.document.findMany({
+      where: { opportuniteId, deleted: false },
+      include: { user: { select: { id: true, name: true, role: true } } },
+      orderBy: [{ type: 'asc' }, { createdAt: 'desc' }],
+    })
+    return { success: true, data: documents }
+  } catch (error) {
+    console.error('[getDocumentsByOpportunite Error]', error)
+    return { success: false, error: error instanceof Error ? error.message : 'Erreur serveur' }
   }
 }
 

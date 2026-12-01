@@ -1,5 +1,6 @@
 "use client";
 
+import { estCautionActive } from "@/lib/cautions/regles";
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import Link from "next/link";
@@ -144,13 +145,13 @@ export function MarcheCautionsSection({
   // Statistiques : les cautions du marché et celles de son opportunité d'origine
   // (les montants sont déjà des numbers après sérialisation)
   const toutes = [...cautions, ...cautionsOpportunite];
-  const cautionsActives = toutes.filter((c) => c.statut === "ACTIVE");
+  const cautionsActives = toutes.filter((c) => estCautionActive(c.statut));
   const montantTotal = cautionsActives.reduce(
     (sum, c) => sum + c.montant,
     0
   );
   const cautionsCritiques = toutes.filter((c) => {
-    if (c.statut !== "ACTIVE" || !c.dateEcheance) return false;
+    if (!estCautionActive(c.statut) || !c.dateEcheance) return false;
     const jours = Math.ceil(
       (new Date(c.dateEcheance).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
     );

@@ -17,7 +17,7 @@ const ICONES: Record<NatureEcheance, LucideIcon> = {
   RECEPTION_DEFINITIVE: CheckCheck,
   GARANTIES_A_LIBERER: ShieldCheck,
   CAUTION_A_LIBERER: FileSignature,
-  CAUTION_A_RENOUVELER: Shield,
+  CAUTION_A_PROROGER: Shield,
   FACTURE_ECHUE: Receipt,
 }
 

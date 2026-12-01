@@ -22,6 +22,7 @@ const resultat = (lignes: LigneATraiter[]): ResultatATraiter => ({
     marchesSansDateLivraison: [{ libelle: 'M', href: '/m' }],
     marchesEnExecutionSansFin: [{ libelle: 'M2', href: '/m2' }],
     facturesSansDate: [{ libelle: 'F', href: '/f' }],
+    cautionsARattacher: [{ libelle: 'C', href: '/c' }],
   },
 })
 
@@ -51,6 +52,7 @@ test('filtrerATraiter : la vue exec ne garde que les lignes exec et vide les opp
   expect(r.manquants.marchesEnExecutionSansFin).toHaveLength(1)
   expect(r.manquants.marchesSansDateLivraison).toHaveLength(1)
   expect(r.manquants.facturesSansDate).toHaveLength(1)
+  expect(r.manquants.cautionsARattacher).toHaveLength(1)
 })
 
 test('filtrerATraiter : la vue passation ne garde que la passation et vide les manquants d’exécution', () => {
@@ -58,7 +60,7 @@ test('filtrerATraiter : la vue passation ne garde que la passation et vide les m
   expect(r.lignes.map((l) => l.id)).toEqual(['b'])
   expect(r.manquants).toEqual({
     opportunitesSansDateDepot: [{ libelle: 'O', href: '/o' }],
-    marchesSansDateLivraison: [], marchesEnExecutionSansFin: [], facturesSansDate: [],
+    marchesSansDateLivraison: [], marchesEnExecutionSansFin: [], facturesSansDate: [], cautionsARattacher: [],
   })
 })
 
@@ -83,12 +85,14 @@ test('libelleDelai : échue, aujourd’hui, à venir', () => {
 test('VERBES_ACTION couvre toutes les natures', () => {
   const natures: NatureEcheance[] = [
     'DEPOT_OFFRE', 'FIN_VALIDITE_OFFRE', 'ATTRIBUTION_PROVISOIRE', 'LIVRAISON_EN_RETARD', 'FIN_EXECUTION_PROCHE',
-    'RECEPTION_DEFINITIVE', 'GARANTIES_A_LIBERER', 'CAUTION_A_RENOUVELER', 'CAUTION_A_LIBERER', 'FACTURE_ECHUE',
+    'RECEPTION_DEFINITIVE', 'GARANTIES_A_LIBERER', 'CAUTION_A_PROROGER', 'CAUTION_A_LIBERER', 'FACTURE_ECHUE',
   ]
   expect(Object.keys(VERBES_ACTION).sort()).toEqual([...natures].sort())
   expect(VERBES_ACTION.RECEPTION_DEFINITIVE).toBe("Relancer l'autorité")
   expect(VERBES_ACTION.FIN_EXECUTION_PROCHE).toBe('Préparer la réception')
   expect(VERBES_ACTION.CAUTION_A_LIBERER).toBe('Demander la mainlevée')
+  expect(VERBES_ACTION.CAUTION_A_PROROGER).toBe('Demander la prorogation')
+  expect(Object.values(VERBES_ACTION).join(' ')).not.toContain('Renouveler')
 })
 
 test('voyantsVisibles et pipelineVisible par vue', () => {

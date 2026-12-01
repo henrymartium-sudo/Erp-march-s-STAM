@@ -1,5 +1,6 @@
 'use server'
 
+import { STATUTS_CAUTION_NON_SOLDEE } from '@/lib/cautions/regles'
 import type { StatutMarche } from '@prisma/client'
 import { prisma } from '@/lib/db/prisma'
 import { requireRead } from '@/lib/utils/permissions'
@@ -105,12 +106,12 @@ export async function getTableauDeBordData(): Promise<TableauDeBordData> {
     capturerOperation(async (): Promise<CautionEcheances[]> => {
       const rows = await prisma.caution.findMany({
         where: {
-          statut: { in: ['ACTIVE', 'EXPIREE'] },
+          statut: { in: STATUTS_CAUTION_NON_SOLDEE },
           dateEcheance: { lte: finFenetre },
           ...(droits.restrictionMarche ? { marche: { statut: droits.restrictionMarche } } : {}),
         },
         select: {
-          id: true, reference: true, type: true, statut: true, montant: true, dateEcheance: true,
+          id: true, reference: true, type: true, statut: true, montant: true, dateEcheance: true, demarcheType: true, demarcheDate: true,
           opportunite: { select: { id: true, statut: true } },
           marche: { select: { id: true, numero: true, statut: true, garantiesLiberees: true } },
         },

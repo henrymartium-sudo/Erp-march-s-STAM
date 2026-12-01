@@ -22,6 +22,7 @@ const DONNEES_MANQUANTES: { cle: keyof ResultatATraiter['manquants']; texte: (n:
   { cle: 'marchesSansDateLivraison', texte: (n) => `${pluriel(n, 'marché', 'marchés')} en attente de livraison sans date de livraison prévue` },
   { cle: 'marchesEnExecutionSansFin', texte: (n) => `${pluriel(n, 'marché', 'marchés')} en exécution sans date de fin prévue` },
   { cle: 'facturesSansDate', texte: (n) => `${pluriel(n, 'facture', 'factures')} sans date d'émission ni d'échéance` },
+  { cle: 'cautionsARattacher', texte: (n) => `${pluriel(n, 'caution', 'cautions')} à rattacher à une opportunité ou un marché` },
 ]
 
 /** Texte des pastilles en couleur de texte courante : le texte d'état des variantes `warning`, `danger` et `muted` ne passe pas 4,5:1. */

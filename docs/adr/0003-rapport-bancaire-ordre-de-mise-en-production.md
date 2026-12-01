@@ -1,0 +1,5 @@
+# Rapport bancaire : ordre de mise en production et regroupement hors dépôt
+
+La base de production n'a pas de sauvegarde automatique et le dépôt est public. Ordre retenu : (1) sauvegarde complète ; (2) migration additive (table des banques, lien caution → banque facultatif, type et date de démarche, rattachement des documents à l'opportunité, types de document « PV d'ouverture » et « PV de réception définitive ») ; (3) script de regroupement des noms de banque, simulation puis écriture après accord d'Abel ; (4) déploiement du code ; (5) seconde migration (retrait de `banqueNom` et `banqueContact`), ticket séparé, seulement après validation de l'écran en production. Le tableau de regroupement (vrais noms de banques et de contacts) reste hors dépôt ; seul le script, sans donnée, est versionné.
+
+**Consequences** : les deux nouveaux types de document sont définitifs (une valeur d'énumération PostgreSQL ne se retire pas simplement). Les règles des cautions (groupes de statuts, « encore nécessaire », action proposée) vivent dans un module unique `lib/cautions/`, fonctions pures testées, importé par le tableau de bord et le rapport.

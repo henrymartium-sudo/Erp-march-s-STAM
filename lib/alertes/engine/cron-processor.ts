@@ -11,6 +11,7 @@
  * 4. Publier les événements avec _skipEmail=true (traitement IN_APP / WEBHOOK uniquement)
  */
 
+import { STATUT_CAUTION_ACTIVE } from "@/lib/cautions/regles"
 import { prisma } from "@/lib/db/prisma"
 import { publishEvent } from "./publish-event"
 import { ALERT_EVENT_TYPES } from "@/lib/alertes/types"
@@ -87,7 +88,7 @@ export async function runDailyAlertsCron(): Promise<{
   // 1. Cautions actives expirant dans 30 jours
   const cautionsDb = await prisma.caution.findMany({
     where: {
-      statut: "ACTIVE",
+      statut: STATUT_CAUTION_ACTIVE,
       dateEcheance: { gte: today, lte: in30Days },
     },
     include: {
@@ -278,7 +279,7 @@ async function sendConsolidatedDigest(
       const filtered = rawCautions.filter((c) =>
         evaluateConditions(conditions, {
           joursRestants: c.joursRestants,
-          statut: "ACTIVE",
+          statut: STATUT_CAUTION_ACTIVE,
           montant: c.montant,
         })
       )

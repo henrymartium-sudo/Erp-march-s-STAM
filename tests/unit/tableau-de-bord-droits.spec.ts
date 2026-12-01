@@ -24,7 +24,7 @@ test('masquer les montants de la liste À traiter : montant null, le reste intac
       id: 'RECEPTION_DEFINITIVE:m1', nature: 'RECEPTION_DEFINITIVE', domaine: 'exec', libelle: 'Réception définitive à obtenir', reference: 'M-1',
       href: '/marches/m1', montant: 5000, echeance: new Date('2026-11-01'), horizon: 'retard', sansRattrapage: false,
     }],
-    manquants: { opportunitesSansDateDepot: [], marchesSansDateLivraison: [], marchesEnExecutionSansFin: [], facturesSansDate: [] },
+    manquants: { opportunitesSansDateDepot: [], marchesSansDateLivraison: [], marchesEnExecutionSansFin: [], facturesSansDate: [], cautionsARattacher: [] },
   }
   const m = masquerMontantsATraiter(r)
   expect(m.lignes[0]).toEqual({ ...r.lignes[0], montant: null })

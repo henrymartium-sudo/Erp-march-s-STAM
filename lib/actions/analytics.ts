@@ -1,5 +1,6 @@
 'use server'
 
+import { STATUT_CAUTION_ACTIVE } from '@/lib/cautions/regles'
 import { prisma } from '@/lib/db/prisma'
 import { STATUTS_ATTRIBUES, STATUTS_OPPORTUNITE_OFFRE_SOUMISE } from '@/lib/constants/marche'
 import { requireRole } from '@/lib/utils/permissions'
@@ -178,7 +179,7 @@ export async function getFinancialStats(periode: Periode): Promise<FinancialStat
 
   // Cautions
   const cautionsActives = await prisma.caution.aggregate({
-    where: { statut: 'ACTIVE' },
+    where: { statut: STATUT_CAUTION_ACTIVE },
     _sum: { montant: true },
   })
   const cautionsLiberees = await prisma.caution.aggregate({

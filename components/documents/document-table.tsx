@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/button'
 import { DocumentIcon } from './document-icon'
 import { DocumentBadge } from './document-badge'
 import { formatTaille } from '@/lib/utils/document'
-import type { DocumentAvecMarche } from '@/lib/utils/document'
+import { rattachementDocument, type DocumentAvecMarche } from '@/lib/utils/document'
+import { LienRattachement } from './lien-rattachement'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import type { Document } from '@prisma/client'
@@ -214,13 +215,8 @@ export function DocumentTable({
                   <span className="text-xs text-muted-foreground">v{document.version}</span>
                 )}
               </div>
-              {document.marche && (
-                <p className="text-xs text-muted-foreground">
-                  Marché :{' '}
-                  <Link href={`/marches/${document.marche.id}`} title={document.marche.objet} className="text-stam-accent hover:underline">
-                    {document.marche.numero}
-                  </Link>
-                </p>
+              {rattachementDocument(document) && (
+                <p className="text-xs text-muted-foreground"><LienRattachement document={document} /></p>
               )}
               <p className="text-xs text-muted-foreground">
                 {formatTaille(document.taille)} · {format(new Date(document.createdAt), 'dd MMM yyyy', { locale: fr })}
@@ -256,7 +252,7 @@ export function DocumentTable({
             <EnteteTri colonne="type" libelle="Type" tri={tri} sens={sens} onTriChange={onTriChange} className="hidden lg:table-cell" />
             <EnteteTri colonne="taille" libelle="Taille" tri={tri} sens={sens} onTriChange={onTriChange} className="hidden lg:table-cell" />
             <EnteteTri colonne="createdAt" libelle="Date" tri={tri} sens={sens} onTriChange={onTriChange} className="hidden lg:table-cell" />
-            <TableHead className="hidden lg:table-cell">Marché</TableHead>
+            <TableHead className="hidden lg:table-cell">Rattachement</TableHead>
             <TableHead className="text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
@@ -297,11 +293,7 @@ export function DocumentTable({
                     <span>
                       {formatTaille(document.taille)} · {format(new Date(document.createdAt), 'dd MMM yyyy', { locale: fr })}
                     </span>
-                    {document.marche && (
-                      <Link href={`/marches/${document.marche.id}`} title={document.marche.objet} className="text-stam-accent hover:underline">
-                        Marché {document.marche.numero}
-                      </Link>
-                    )}
+                    <LienRattachement document={document} />
                   </div>
                 </div>
               </TableCell>
@@ -319,13 +311,7 @@ export function DocumentTable({
                 {format(new Date(document.createdAt), 'dd MMM yyyy', { locale: fr })}
               </TableCell>
               <TableCell className="hidden lg:table-cell">
-                {document.marche ? (
-                  <Link href={`/marches/${document.marche.id}`} title={document.marche.objet} className="text-stam-accent hover:underline">
-                    {document.marche.numero}
-                  </Link>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
+                <LienRattachement document={document} vide={<span className="text-muted-foreground">—</span>} />
               </TableCell>
               <TableCell className="text-right">
                 <ActionsMenu document={document} {...actionsProps} />

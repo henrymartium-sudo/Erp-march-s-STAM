@@ -1,3 +1,4 @@
+import { STATUT_CAUTION_ACTIVE } from '@/lib/cautions/regles'
 import type { Prisma, StatutMarche, TypeMarche, TypeCaution, StatutCaution } from '@prisma/client'
 
 // ============================================================================
@@ -163,7 +164,7 @@ export function buildCautionWhere(params: CautionFilterParams): Prisma.CautionWh
       // Expire dans 0-7 jours
       const in7days = new Date(now)
       in7days.setDate(in7days.getDate() + 7)
-      where.statut = 'ACTIVE'
+      where.statut = STATUT_CAUTION_ACTIVE
       where.dateEcheance = { gte: now, lte: in7days }
     } else if (params.niveauAlerte === 'ATTENTION') {
       // Expire dans 8-30 jours
@@ -171,7 +172,7 @@ export function buildCautionWhere(params: CautionFilterParams): Prisma.CautionWh
       in8days.setDate(in8days.getDate() + 8)
       const in30days = new Date(now)
       in30days.setDate(in30days.getDate() + 30)
-      where.statut = 'ACTIVE'
+      where.statut = STATUT_CAUTION_ACTIVE
       where.dateEcheance = { gte: in8days, lte: in30days }
     }
   }

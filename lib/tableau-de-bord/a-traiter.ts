@@ -3,9 +3,10 @@
  * Règles validées par Abel le 2026-11-12 (plan docs/plans/2026-11-12-donnees-tableau-de-bord-plan.md, tâche 2).
  */
 
-import type { StatutCaution, StatutFacture, StatutMarche, StatutOpportunite, TypeCaution } from '@prisma/client'
+import type { StatutCaution, StatutFacture, StatutMarche, StatutOpportunite, TypeCaution, TypeDemarche } from '@prisma/client'
 import type { ElementLie } from '@/lib/pilotage/calculs'
-import { PHASE_STATUTS, STATUTS_AVANT_SOUMISSION } from '@/lib/utils/opportunite-filters'
+import { STATUTS_AVANT_SOUMISSION } from '@/lib/utils/opportunite-filters'
+import { actionProposee } from '@/lib/cautions/regles'
 import { horizonDe, joursDepuis, type Horizon } from './dates'
 
 /** Délai de paiement par défaut, en jours calendaires après le dépôt de la facture (décret 2022-080/PR, art. 145),
@@ -15,7 +16,7 @@ export const DELAI_PAIEMENT_DEFAUT = 45
 export type NatureEcheance =
   | 'DEPOT_OFFRE' | 'FIN_VALIDITE_OFFRE' | 'ATTRIBUTION_PROVISOIRE'
   | 'LIVRAISON_EN_RETARD' | 'FIN_EXECUTION_PROCHE' | 'RECEPTION_DEFINITIVE' | 'GARANTIES_A_LIBERER'
-  | 'CAUTION_A_RENOUVELER' | 'CAUTION_A_LIBERER' | 'FACTURE_ECHUE'
+  | 'CAUTION_A_PROROGER' | 'CAUTION_A_LIBERER' | 'FACTURE_ECHUE'
 
 export interface LigneATraiter {
   id: string; nature: NatureEcheance; domaine: 'passation' | 'exec'
@@ -26,11 +27,11 @@ export interface LigneATraiter {
 
 export interface OpportuniteEcheances { id: string; reference: string | null; objet: string; statut: StatutOpportunite; montantEstime: number | null; dateLimite: Date | null; periodeValiditeFin: Date | null; echeanceAttributionProv: Date | null }
 export interface MarcheEcheances { id: string; numero: string; objet: string; statut: StatutMarche; montant: number; dateLivraisonPrevue: Date | null; dateFinPrevue: Date | null; garantiesLiberees: boolean | null }
-export interface CautionEcheances { id: string; reference: string; type: TypeCaution; statut: StatutCaution; montant: number; dateEcheance: Date; opportunite: { id: string; statut: StatutOpportunite } | null; marche: { id: string; numero: string; statut: StatutMarche; garantiesLiberees: boolean | null } | null }
+export interface CautionEcheances { id: string; reference: string; type: TypeCaution; statut: StatutCaution; montant: number; dateEcheance: Date; opportunite: { id: string; statut: StatutOpportunite } | null; marche: { id: string; numero: string; statut: StatutMarche; garantiesLiberees: boolean | null } | null; demarcheType: TypeDemarche | null; demarcheDate: Date | null }
 export interface FactureEcheances { id: string; numero: string; marcheId: string; statut: StatutFacture; montantTTC: number; dateEmission: Date | null; dateEcheance: Date | null; datePaiement: Date | null }
 /** `factures: null` = rôle sans accès aux finances. */
 export interface SourcesATraiter { opportunites: OpportuniteEcheances[]; marches: MarcheEcheances[]; cautions: CautionEcheances[]; factures: FactureEcheances[] | null }
-export interface ResultatATraiter { lignes: LigneATraiter[]; manquants: { opportunitesSansDateDepot: ElementLie[]; marchesSansDateLivraison: ElementLie[]; marchesEnExecutionSansFin: ElementLie[]; facturesSansDate: ElementLie[] } }
+export interface ResultatATraiter { lignes: LigneATraiter[]; manquants: { opportunitesSansDateDepot: ElementLie[]; marchesSansDateLivraison: ElementLie[]; marchesEnExecutionSansFin: ElementLie[]; facturesSansDate: ElementLie[]; cautionsARattacher: ElementLie[] } }
 
 const LIBELLES: Record<NatureEcheance, string> = {
   DEPOT_OFFRE: "Dépôt de l'offre",
@@ -40,13 +41,12 @@ const LIBELLES: Record<NatureEcheance, string> = {
   FIN_EXECUTION_PROCHE: "Fin d'exécution proche",
   RECEPTION_DEFINITIVE: 'Réception définitive à obtenir',
   GARANTIES_A_LIBERER: 'Garantie à faire libérer',
-  CAUTION_A_RENOUVELER: 'Caution à renouveler',
+  CAUTION_A_PROROGER: 'Caution à proroger',
   CAUTION_A_LIBERER: 'Caution à libérer',
   FACTURE_ECHUE: 'Facture à encaisser',
 }
 
 const STATUTS_VALIDITE: StatutOpportunite[] = ['OFFRE_SOUMISE', 'SOUMISE', 'EN_ATTENTE_ATTRIBUTION']
-const MARCHES_TERMINES: StatutMarche[] = ['CLOTURE', 'RESILIE', 'ANNULE', 'INFRUCTUEUX']
 const STATUTS_FACTURE_DUE: StatutFacture[] = ['EMISE', 'EN_ATTENTE']
 const ORDRE_HORIZON: Record<Horizon, number> = { retard: 0, semaine: 1, mois: 2 }
 const MS_JOUR = 24 * 60 * 60 * 1000
@@ -55,13 +55,6 @@ const MS_JOUR = 24 * 60 * 60 * 1000
 export function echeanceFacture(f: Pick<FactureEcheances, 'dateEmission' | 'dateEcheance'>): Date | null {
   if (f.dateEcheance) return f.dateEcheance
   return f.dateEmission ? new Date(f.dateEmission.getTime() + DELAI_PAIEMENT_DEFAUT * MS_JOUR) : null
-}
-
-/** Une caution est encore nécessaire tant que l'offre est en cours ou que le marché n'est ni terminé ni libéré de ses garanties. */
-export function cautionEncoreNecessaire(c: CautionEcheances): boolean {
-  if (c.opportunite) return PHASE_STATUTS['en-cours'].includes(c.opportunite.statut)
-  if (c.marche) return !MARCHES_TERMINES.includes(c.marche.statut) && c.marche.garantiesLiberees !== true
-  return false
 }
 
 export function construireATraiter(s: SourcesATraiter, aujourdHui: Date): ResultatATraiter {
@@ -96,15 +89,10 @@ export function construireATraiter(s: SourcesATraiter, aujourdHui: Date): Result
 
   for (const c of s.cautions) {
     const l = { domaine: c.opportunite ? 'passation' as const : 'exec' as const, reference: c.reference, href: `/cautions/${c.id}`, montant: c.montant }
-    // Marché en attente de garanties non encore libérées : la caution relève de GARANTIES_A_LIBERER.
-    // Garanties cochées libérées : la règle CAUTION_A_LIBERER s'applique (la fiche caution reste à clore).
-    if (c.marche?.statut === 'EXECUTE_ATTENTE_GARANTIES' && c.marche.garantiesLiberees !== true) {
-      if (c.statut === 'ACTIVE') ajouter('GARANTIES_A_LIBERER', c.id, c.dateEcheance, l)
-      continue
-    }
-    const necessaire = cautionEncoreNecessaire(c)
-    if (necessaire && (c.statut === 'ACTIVE' || c.statut === 'EXPIREE')) ajouter('CAUTION_A_RENOUVELER', c.id, c.dateEcheance, l)
-    if (!necessaire && c.statut === 'ACTIVE') ajouter('CAUTION_A_LIBERER', c.id, c.dateEcheance, l)
+    // Action proposée : règle unique du module des cautions, partagée avec le rapport bancaire.
+    const action = actionProposee(c, aujourdHui)
+    if (action.type === 'mainlevee') ajouter(action.garantiesEnAttente ? 'GARANTIES_A_LIBERER' : 'CAUTION_A_LIBERER', c.id, c.dateEcheance, l)
+    if (action.type === 'prorogation') ajouter('CAUTION_A_PROROGER', c.id, c.dateEcheance, l)
   }
 
   for (const f of s.factures ?? []) {
@@ -133,6 +121,10 @@ export function construireATraiter(s: SourcesATraiter, aujourdHui: Date): Result
       facturesSansDate: (s.factures ?? [])
         .filter((f) => STATUTS_FACTURE_DUE.includes(f.statut) && !f.datePaiement && !echeanceFacture(f))
         .map((f) => ({ libelle: f.numero, href: `/factures/${f.id}` })),
+      // Caution sans opportunité ni marché : « à rattacher », aucune action (T2).
+      cautionsARattacher: s.cautions
+        .filter((c) => actionProposee(c, aujourdHui).type === 'a-rattacher')
+        .map((c) => ({ libelle: c.reference, href: `/cautions/${c.id}` })),
     },
   }
 }

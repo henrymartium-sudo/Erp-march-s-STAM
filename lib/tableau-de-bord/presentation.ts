@@ -36,8 +36,8 @@ export function filtrerATraiter(r: ResultatATraiter, vue: Vue): ResultatATraiter
   return {
     lignes: r.lignes.filter((l) => l.domaine === domaine),
     manquants: vue === 'exec'
-      ? { opportunitesSansDateDepot: [], marchesSansDateLivraison: m.marchesSansDateLivraison, marchesEnExecutionSansFin: m.marchesEnExecutionSansFin, facturesSansDate: m.facturesSansDate }
-      : { opportunitesSansDateDepot: m.opportunitesSansDateDepot, marchesSansDateLivraison: [], marchesEnExecutionSansFin: [], facturesSansDate: [] },
+      ? { opportunitesSansDateDepot: [], marchesSansDateLivraison: m.marchesSansDateLivraison, marchesEnExecutionSansFin: m.marchesEnExecutionSansFin, facturesSansDate: m.facturesSansDate, cautionsARattacher: m.cautionsARattacher }
+      : { opportunitesSansDateDepot: m.opportunitesSansDateDepot, marchesSansDateLivraison: [], marchesEnExecutionSansFin: [], facturesSansDate: [], cautionsARattacher: [] },
   }
 }
 
@@ -68,7 +68,7 @@ export const VERBES_ACTION: Record<NatureEcheance, string> = {
   RECEPTION_DEFINITIVE: "Relancer l'autorité",
   GARANTIES_A_LIBERER: 'Demander la mainlevée',
   CAUTION_A_LIBERER: 'Demander la mainlevée',
-  CAUTION_A_RENOUVELER: 'Renouveler',
+  CAUTION_A_PROROGER: 'Demander la prorogation',
   FACTURE_ECHUE: 'Relancer',
 }
 

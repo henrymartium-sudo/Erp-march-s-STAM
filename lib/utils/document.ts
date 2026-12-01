@@ -17,6 +17,15 @@ import {
  */
 export type DocumentAvecMarche = Document & {
   marche: { id: string; numero: string; objet: string } | null
+  /** Rattachement à une opportunité (exclusif du marché, ADR 0002) ; absent hors liste Documents. */
+  opportunite?: { id: string; reference: string | null; objet: string } | null
+}
+
+/** Lien du rattachement d'un document : marché ou opportunité, null si aucun. */
+export function rattachementDocument(d: Partial<Pick<DocumentAvecMarche, 'marche' | 'opportunite'>>): { href: string; libelle: string; titre: string } | null {
+  if (d.marche) return { href: `/marches/${d.marche.id}`, libelle: `Marché ${d.marche.numero}`, titre: d.marche.objet }
+  if (d.opportunite) return { href: `/opportunites/${d.opportunite.id}`, libelle: `Opportunité ${d.opportunite.reference ?? 'sans référence'}`, titre: d.opportunite.objet }
+  return null
 }
 
 /**
@@ -54,6 +63,8 @@ export function getIconByType(type: TypeDocument): LucideIcon {
     CAUTION_BANCAIRE: FileCheck,
     COURRIER: Mail,
     PV_RECEPTION: Clipboard,
+    PV_OUVERTURE: Clipboard,
+    PV_RECEPTION_DEFINITIVE: Clipboard,
     ORDRE_SERVICE: FileCheck,
     DOCUMENT_VEHICULE: Car,
     AUTRE: File,
@@ -78,6 +89,8 @@ export function getColorByType(type: TypeDocument): string {
     CAUTION_BANCAIRE: 'text-orange-600 bg-orange-50',
     COURRIER: 'text-purple-600 bg-purple-50',
     PV_RECEPTION: 'text-pink-600 bg-pink-50',
+    PV_OUVERTURE: 'text-pink-600 bg-pink-50',
+    PV_RECEPTION_DEFINITIVE: 'text-pink-600 bg-pink-50',
     ORDRE_SERVICE: 'text-indigo-600 bg-indigo-50',
     DOCUMENT_VEHICULE: 'text-cyan-600 bg-cyan-50',
     AUTRE: 'text-gray-600 bg-gray-50',
@@ -99,6 +112,8 @@ export const TYPE_DOCUMENT_LABELS: Record<TypeDocument, string> = {
   CAUTION_BANCAIRE: 'Caution bancaire',
   COURRIER: 'Courrier',
   PV_RECEPTION: 'PV Réception',
+  PV_OUVERTURE: 'PV d\'ouverture',
+  PV_RECEPTION_DEFINITIVE: 'PV de réception définitive',
   ORDRE_SERVICE: 'Ordre de service',
   DOCUMENT_VEHICULE: 'Document véhicule',
   AUTRE: 'Autre',

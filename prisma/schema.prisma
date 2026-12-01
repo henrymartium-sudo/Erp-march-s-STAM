@@ -193,8 +193,19 @@ model Caution {
   dateEcheance      DateTime
   statut            StatutCaution  @default(ACTIVE)
 
+  // Nom et contact libres : gardés en lecture jusqu'à la migration de retrait (ADR 0001).
+  // `banqueNom` est recopié depuis la banque choisie tant que l'ancien code le lit.
   banqueNom         String
   banqueContact     String?
+
+  // Banque de la liste fermée ; facultative jusqu'au regroupement des noms (ADR 0001).
+  // Une banque qui a des cautions ne se supprime pas (RESTRICT) : elle s'archive.
+  banqueId          String?
+  banque            Banque?        @relation(fields: [banqueId], references: [id], onDelete: Restrict)
+
+  // Démarche lancée auprès de la banque, sans réponse saisie (DOMAINE.md, « Démarche en attente »)
+  demarcheType      TypeDemarche?
+  demarcheDate      DateTime?
 
   marcheId          String?
   marche            Marche?        @relation(fields: [marcheId], references: [id], onDelete: Cascade)
@@ -215,7 +226,31 @@ model Caution {
   @@index([statut])
   @@index([marcheId])
   @@index([opportuniteId])
+  @@index([banqueId])
   @@map("cautions")
+}
+
+enum TypeDemarche {
+  PROROGATION
+  MAINLEVEE
+}
+
+// Banque émettrice des cautions (liste fermée). Un seul gestionnaire de compte par banque.
+model Banque {
+  id                    String    @id @default(cuid())
+  nom                   String    @unique
+  gestionnaireNom       String?
+  gestionnaireTelephone String?
+  gestionnaireEmail     String?
+  // Archivée = absente du formulaire de caution, gardée pour l'historique
+  actif                 Boolean   @default(true)
+
+  cautions              Caution[]
+
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@map("banques")
 }
 
 enum TypeCaution {
@@ -267,6 +302,11 @@ model Document {
   marcheId          String?
   marche            Marche?        @relation(fields: [marcheId], references: [id], onDelete: Cascade)
 
+  // Rattachement à une opportunité OU à un marché, jamais aux deux (contrainte CHECK en base, ADR 0002).
+  // Comme pour la caution : supprimer l'opportunité détache le document, il n'est pas supprimé avec elle.
+  opportuniteId     String?
+  opportunite       Opportunite?   @relation(fields: [opportuniteId], references: [id], onDelete: SetNull)
+
   userId            String
   user              User           @relation(fields: [userId], references: [id])
 
@@ -280,6 +320,7 @@ model Document {
   @@index([deleted])
   @@index([dateValidite])
   @@index([createdAt])
+  @@index([opportuniteId])
   @@map("documents")
 }
 
@@ -289,6 +330,9 @@ enum TypeDocument {
   CAUTION_BANCAIRE
   COURRIER
   PV_RECEPTION
+  // Pièces de mainlevée (ADR 0003, valeurs définitives)
+  PV_OUVERTURE
+  PV_RECEPTION_DEFINITIVE
   ORDRE_SERVICE
   DOCUMENT_VEHICULE
   AUTRE
@@ -655,6 +699,7 @@ model Opportunite {
   // Marchés créés depuis cette opportunité (relation inverse MarcheOpportunite)
   marches                Marche[]          @relation("MarcheOpportunite")
   cautions               Caution[]
+  documents              Document[]
 
   @@index([statut])
   @@index([dateLimite])

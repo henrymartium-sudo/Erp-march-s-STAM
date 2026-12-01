@@ -12,6 +12,7 @@ import { OpportuniteTabs } from '@/components/opportunites/opportunite-tabs'
 import { LotsSection } from '@/components/opportunites/lots-section'
 import { PiecesCommunes } from '@/components/opportunites/pieces-communes'
 import { CautionsSection } from '@/components/opportunites/cautions-section'
+import { DocumentsRattachesSection } from '@/components/documents/documents-rattaches-section'
 import { getOpportunite } from '@/lib/actions/opportunites'
 import { getCautionsByOpportunite } from '@/lib/actions/cautions'
 import { cautionsOpportuniteVisibles } from '@/lib/utils/cautions-opportunite'
@@ -119,6 +120,7 @@ export default async function OpportuniteDetailPage({ params }: PageProps) {
         <OpportuniteTabs
           nbLots={opp.lots.length}
           nbCautions={cautions.length}
+          documents={<DocumentsRattachesSection rattachement={{ opportuniteId: opp.id }} peutDeposer={userCanWrite} />}
           cautions={afficherCautions ? <CautionsSection opportuniteId={opp.id} cautions={cautions} canWrite={userCanWrite} /> : undefined}
           infos={
             <div className="space-y-6">

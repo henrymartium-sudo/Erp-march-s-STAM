@@ -48,8 +48,7 @@ export type CautionFormValues = {
   dateEmission: Date;
   dateEcheance: Date;
   statut: StatutCaution;
-  banqueNom: string;
-  banqueContact?: string;
+  banqueId: string;
   marcheId: string;
   opportuniteId?: string;
 };
@@ -63,6 +62,10 @@ import {
   getDateEcheanceSuggeree,
   isDureeCoherente,
 } from '@/lib/utils/caution';
+import { getBanquesProposees } from '@/lib/actions/banques';
+
+type BanqueOption = { id: string; nom: string; archivee?: boolean };
+
 interface CautionFormProps {
   caution?: any; // Données sérialisées depuis le Server Component (Decimal -> number, Date -> string)
   marcheId?: string;
@@ -114,8 +117,7 @@ export function CautionForm({
             ? new Date(caution.dateEcheance)
             : caution.dateEcheance,
           statut: caution.statut,
-          banqueNom: caution.banqueNom,
-          banqueContact: caution.banqueContact || undefined,
+          banqueId: caution.banqueId ?? '',
           marcheId: caution.marcheId ?? '',
           opportuniteId: caution.opportuniteId ?? '',
         }
@@ -125,6 +127,25 @@ export function CautionForm({
           statut: 'ACTIVE',
         },
   });
+
+  // Banques actives de la liste fermée ; en modification, la banque actuelle reste affichée même archivée
+  const [banques, setBanques] = useState<BanqueOption[] | null>(null);
+  useEffect(() => {
+    let actif = true;
+    getBanquesProposees().then((r) => {
+      if (!actif) return;
+      const liste: BanqueOption[] = r.success ? r.data : [];
+      if (caution?.banqueId && !liste.some((b) => b.id === caution.banqueId)) {
+        liste.push({ id: caution.banqueId, nom: caution.banqueNom, archivee: true });
+      }
+      setBanques(liste);
+      if (!r.success) toast.error(r.error);
+    });
+    return () => {
+      actif = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const watchType = form.watch('type');
   const watchMontant = form.watch('montant');
@@ -428,35 +449,38 @@ export function CautionForm({
           {/* Banque */}
           <FormField
             control={form.control}
-            name="banqueNom"
+            name="banqueId"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Nom de la banque *</FormLabel>
-                <FormControl>
-                  <Input placeholder="Ex: Banque Populaire" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          {/* Contact banque */}
-          <FormField
-            control={form.control}
-            name="banqueContact"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Contact banque</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder="Ex: contact@banque.fr / 01 23 45 67 89"
-                    {...field}
-                    value={field.value || ''}
-                  />
-                </FormControl>
-                <FormDescription>
-                  Email ou téléphone (optionnel)
-                </FormDescription>
+                <FormLabel>Banque *</FormLabel>
+                <Select
+                  onValueChange={field.onChange}
+                  value={field.value || undefined}
+                  disabled={banques === null}
+                >
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue
+                        placeholder={banques === null ? 'Chargement des banques…' : 'Choisir une banque'}
+                      />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {banques?.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.archivee ? `${b.nom} (archivée)` : b.nom}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {banques !== null && banques.length === 0 && (
+                  <FormDescription>
+                    Aucune banque active : un administrateur doit d&apos;abord créer la banque.
+                  </FormDescription>
+                )}
+                {isEditMode && !caution?.banqueId && caution?.banqueNom && (
+                  <FormDescription>Nom saisi auparavant : {caution.banqueNom}</FormDescription>
+                )}
                 <FormMessage />
               </FormItem>
             )}

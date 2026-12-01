@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test'
 import {
-  construireATraiter, cautionEncoreNecessaire,
+  construireATraiter,
   type OpportuniteEcheances, type MarcheEcheances, type CautionEcheances, type FactureEcheances,
   type SourcesATraiter, type NatureEcheance,
 } from '../../lib/tableau-de-bord/a-traiter'
+import { cautionEncoreNecessaire } from '../../lib/cautions/regles'
 
 const AUJ = new Date('2026-11-12T10:00:00Z')
 /** Date à J+n (n négatif = passé). */
@@ -30,6 +31,8 @@ function caution(p: Partial<CautionEcheances>): CautionEcheances {
     montant: p.montant ?? 300, dateEcheance: p.dateEcheance ?? J(10),
     opportunite: p.opportunite === undefined ? null : p.opportunite,
     marche: p.marche === undefined ? { id: 'm1', numero: 'M-1', statut: 'EN_EXECUTION', garantiesLiberees: null } : p.marche,
+    demarcheType: p.demarcheType === undefined ? null : p.demarcheType,
+    demarcheDate: p.demarcheDate === undefined ? null : p.demarcheDate,
   }
 }
 function facture(p: Partial<FactureEcheances>): FactureEcheances {
@@ -97,10 +100,10 @@ test('marché hors exécution avec fin prévue dépassée : ni réception ni fin
   expect(construireATraiter(s, AUJ).manquants.marchesEnExecutionSansFin).toEqual([])
 })
 
-test('GARANTIES_A_LIBERER : une ligne par caution active d’un marché exécuté en attente de garanties', () => {
+test('GARANTIES_A_LIBERER : une ligne par caution non soldée (active ou expirée) d’un marché exécuté en attente de garanties', () => {
   const m = { id: 'm2', numero: 'M-2', statut: 'EXECUTE_ATTENTE_GARANTIES' as const, garantiesLiberees: false }
   const s = sources({ cautions: [caution({ id: 'c1', marche: m }), caution({ id: 'c2', marche: m }), caution({ id: 'c3', statut: 'EXPIREE', marche: m })] })
-  expect(natures(s)).toEqual(['GARANTIES_A_LIBERER', 'GARANTIES_A_LIBERER'])
+  expect(natures(s)).toEqual(['GARANTIES_A_LIBERER', 'GARANTIES_A_LIBERER', 'GARANTIES_A_LIBERER'])
   expect(natures(sources({ cautions: [caution({ marche: { ...m, garantiesLiberees: true } })] }))).not.toContain('GARANTIES_A_LIBERER')
 })
 
@@ -109,15 +112,23 @@ test('marché en attente de garanties, garanties cochées libérées : la cautio
   expect(natures(sources({ cautions: [caution({ marche: m })] }))).toEqual(['CAUTION_A_LIBERER'])
 })
 
-test('CAUTION_A_RENOUVELER : caution encore nécessaire, active ou expirée', () => {
-  expect(natures(sources({ cautions: [caution({ statut: 'EXPIREE', dateEcheance: J(-1) })] }))).toEqual(['CAUTION_A_RENOUVELER'])
+test('CAUTION_A_PROROGER : caution encore nécessaire, active ou expirée, échéance sous 30 jours', () => {
+  expect(natures(sources({ cautions: [caution({ statut: 'EXPIREE', dateEcheance: J(-1) })] }))).toEqual(['CAUTION_A_PROROGER'])
   expect(natures(sources({ cautions: [caution({ statut: 'LIBEREE' })] }))).toEqual([])
 })
 
-test('CAUTION_A_LIBERER : caution active qui n’est plus nécessaire', () => {
+test('CAUTION_A_LIBERER : caution non soldée (active ou expirée) qui n’est plus nécessaire', () => {
   const s = sources({ cautions: [caution({ marche: { id: 'm1', numero: 'M-1', statut: 'CLOTURE', garantiesLiberees: true } })] })
   expect(natures(s)).toEqual(['CAUTION_A_LIBERER'])
-  expect(natures(sources({ cautions: [caution({ statut: 'EXPIREE', marche: { id: 'm1', numero: 'M-1', statut: 'CLOTURE', garantiesLiberees: true } })] }))).toEqual([])
+  expect(natures(sources({ cautions: [caution({ statut: 'EXPIREE', marche: { id: 'm1', numero: 'M-1', statut: 'CLOTURE', garantiesLiberees: true } })] }))).toEqual(['CAUTION_A_LIBERER'])
+})
+
+test('caution sans opportunité ni marché : aucune ligne, listée « à rattacher » ; libérée : ni l’un ni l’autre', () => {
+  const r = construireATraiter(sources({ cautions: [caution({ id: 'c7', reference: 'C-7', marche: null, dateEcheance: J(3) })] }), AUJ)
+  expect(r.lignes).toEqual([])
+  expect(r.manquants.cautionsARattacher).toEqual([{ libelle: 'C-7', href: '/cautions/c7' }])
+  const libere = construireATraiter(sources({ cautions: [caution({ statut: 'LIBEREE', marche: null })] }), AUJ)
+  expect(libere.manquants.cautionsARattacher).toEqual([])
 })
 
 test('FACTURE_ECHUE : facture émise non payée, 45 jours après l’émission', () => {
@@ -133,20 +144,20 @@ test('ordonne par échéance, sans rattrapage en tête à horizon égal', () => 
     marches: [marche({ id: 'm1', statut: 'EN_EXECUTION', dateFinPrevue: J(-5) })],
     cautions: [caution({ id: 'c1', dateEcheance: J(2) }), caution({ id: 'c2', dateEcheance: J(20) })],
   })
-  expect(natures(s)).toEqual(['RECEPTION_DEFINITIVE', 'DEPOT_OFFRE', 'CAUTION_A_RENOUVELER', 'CAUTION_A_RENOUVELER'])
-  expect(construireATraiter(s, AUJ).lignes.map((l) => l.id)).toEqual(['RECEPTION_DEFINITIVE:m1','DEPOT_OFFRE:o1', 'CAUTION_A_RENOUVELER:c1', 'CAUTION_A_RENOUVELER:c2'])
+  expect(natures(s)).toEqual(['RECEPTION_DEFINITIVE', 'DEPOT_OFFRE', 'CAUTION_A_PROROGER', 'CAUTION_A_PROROGER'])
+  expect(construireATraiter(s, AUJ).lignes.map((l) => l.id)).toEqual(['RECEPTION_DEFINITIVE:m1','DEPOT_OFFRE:o1', 'CAUTION_A_PROROGER:c1', 'CAUTION_A_PROROGER:c2'])
 })
 
-test('caution de soumission sur opportunité PERDUE : à libérer, pas à renouveler', () => {
+test('caution de soumission sur opportunité PERDUE : à libérer, pas à proroger', () => {
   const c = caution({ type: 'SOUMISSION', opportunite: { id: 'o9', statut: 'PERDUE' }, marche: null })
   expect(cautionEncoreNecessaire(c)).toBe(false)
   const [l] = construireATraiter(sources({ cautions: [c] }), AUJ).lignes
   expect(l).toMatchObject({ nature: 'CAUTION_A_LIBERER', domaine: 'passation', href: '/cautions/c1' })
 })
 
-test('caution de bonne exécution sur marché EN_EXECUTION expirant à J+6 : à renouveler, horizon semaine', () => {
+test('caution de bonne exécution sur marché EN_EXECUTION expirant à J+6 : à proroger, horizon semaine', () => {
   const [l] = construireATraiter(sources({ cautions: [caution({ dateEcheance: J(6) })] }), AUJ).lignes
-  expect(l).toMatchObject({ nature: 'CAUTION_A_RENOUVELER', domaine: 'exec', horizon: 'semaine', montant: 300 })
+  expect(l).toMatchObject({ nature: 'CAUTION_A_PROROGER', domaine: 'exec', horizon: 'semaine', montant: 300 })
 })
 
 test('factures null : aucune ligne FACTURE_ECHUE', () => {

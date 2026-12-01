@@ -1,5 +1,6 @@
 'use server'
 
+import { estCautionActive } from '@/lib/cautions/regles'
 import ExcelJS from 'exceljs'
 import { format } from 'date-fns'
 import { prisma } from '@/lib/db/prisma'
@@ -1005,7 +1006,7 @@ export async function exportCautionsPDF(
       (sum, c) => sum + (c.montant?.toNumber() || 0),
       0
     )
-    const cautionsActives = cautions.filter((c) => c.statut === 'ACTIVE').length
+    const cautionsActives = cautions.filter((c) => estCautionActive(c.statut)).length
 
     const summary: PDFSummaryItem[] = [
       { label: 'Nombre total de cautions', value: cautions.length },

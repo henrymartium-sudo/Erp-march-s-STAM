@@ -121,6 +121,7 @@ function caution(p: Partial<CautionEcheances>): CautionEcheances {
     montant: 300, dateEcheance: p.dateEcheance ?? J(60),
     opportunite: p.opportunite === undefined ? null : p.opportunite,
     marche: p.marche === undefined ? { id: 'm1', numero: 'M-1', statut: 'EN_EXECUTION', garantiesLiberees: null } : p.marche,
+    demarcheType: null, demarcheDate: null,
   }
 }
 
