@@ -1,0 +1,7 @@
+# Banques : passage du nom libre à la liste fermée en deux temps
+
+Les cautions portaient le nom de leur banque en texte libre (`banqueNom`), avec des variantes pour une même banque. Le rapport bancaire exige une liste fermée de banques, chacune avec sa fiche. On migre en deux temps : (1) ajout de la table des banques et d'un lien facultatif caution → banque, sans rien retirer ; rattachement par un script dont le regroupement des noms est validé par Abel avant écriture ; (2) plus tard, lien rendu obligatoire et `banqueNom` retiré. Raison : la base de production n'a pas de sauvegarde automatique, et chaque étape doit pouvoir s'annuler sans perte tant que le regroupement n'est pas confirmé.
+
+**Considered Options** : une seule migration qui rattache en SQL et supprime `banqueNom` (regroupement figé dans la migration, retour arrière par la sauvegarde seulement) ; une liste de noms dans le code sans table (incompatible avec la fiche banque modifiable du PRD).
+
+**Consequences** : entre les deux migrations, `banqueNom` coexiste avec le lien ; le code lit la banque par le lien et ne garde `banqueNom` qu'en lecture, pour le rapprochement. Le contact saisi par caution (`banqueContact`) disparaît avec `banqueNom` à la seconde migration : un seul interlocuteur par banque, porté par la fiche (gestionnaire : nom, téléphone, e-mail), pré-rempli par le script de regroupement avec le premier contact trouvé, sous validation d'Abel. Une banque qui a des cautions s'archive, elle ne se supprime pas.

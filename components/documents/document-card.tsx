@@ -3,7 +3,8 @@
 import { DocumentIcon } from './document-icon'
 import { DocumentBadge } from './document-badge'
 import { formatTaille } from '@/lib/utils/document'
-import type { DocumentAvecMarche } from '@/lib/utils/document'
+import { rattachementDocument, type DocumentAvecMarche } from '@/lib/utils/document'
+import { LienRattachement } from './lien-rattachement'
 import Link from 'next/link'
 import { Download, Eye, FileText, Link2, Loader2, Trash2, MoreVertical, History } from 'lucide-react'
 import { copierLienDocument } from '@/lib/utils/documents-lien'
@@ -22,7 +23,7 @@ import {
 
 interface DocumentCardProps {
   /** Le marché est optionnel : d'autres vues (fiche marché) passent un Document nu */
-  document: Document & Partial<Pick<DocumentAvecMarche, 'marche'>>
+  document: Document & Partial<Pick<DocumentAvecMarche, 'marche' | 'opportunite'>>
   onPreview?: (document: Document) => void
   onDownload?: (document: Document) => void
   telechargementId?: string | null
@@ -38,6 +39,8 @@ const TYPE_TOP_BAR: Record<TypeDocument, string> = {
   CAUTION_BANCAIRE:  'bg-orange-400',
   COURRIER:          'bg-purple-400',
   PV_RECEPTION:      'bg-pink-400',
+  PV_OUVERTURE:      'bg-pink-400',
+  PV_RECEPTION_DEFINITIVE: 'bg-pink-400',
   ORDRE_SERVICE:     'bg-indigo-400',
   DOCUMENT_VEHICULE: 'bg-cyan-400',
   AUTRE:             'bg-gray-300',
@@ -49,6 +52,8 @@ const TYPE_ICON_COLOR: Record<TypeDocument, string> = {
   CAUTION_BANCAIRE:  'text-orange-500',
   COURRIER:          'text-purple-500',
   PV_RECEPTION:      'text-pink-500',
+  PV_OUVERTURE:      'text-pink-500',
+  PV_RECEPTION_DEFINITIVE: 'text-pink-500',
   ORDRE_SERVICE:     'text-indigo-500',
   DOCUMENT_VEHICULE: 'text-cyan-500',
   AUTRE:             'text-gray-400',
@@ -220,13 +225,8 @@ export function DocumentCard({
           )}
         </div>
 
-        {document.marche && (
-          <p className="text-xs text-muted-foreground">
-            Marché :{' '}
-            <Link href={`/marches/${document.marche.id}`} title={document.marche.objet} className="text-stam-accent hover:underline">
-              {document.marche.numero}
-            </Link>
-          </p>
+        {rattachementDocument(document) && (
+          <p className="text-xs text-muted-foreground"><LienRattachement document={document} /></p>
         )}
 
         {document.tags.length > 0 && (

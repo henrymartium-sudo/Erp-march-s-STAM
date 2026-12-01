@@ -26,6 +26,8 @@ import { loadDraft, useDraftSave, formatDraftAge } from '@/hooks/use-draft-save'
 
 interface DocumentUploadProps {
   marcheId?: string
+  /** Dépôt sur une opportunité (exclusif de `marcheId`). */
+  opportuniteId?: string
   onSuccess?: () => void
   onCancel?: () => void
 }
@@ -33,7 +35,7 @@ interface DocumentUploadProps {
 /**
  * Composant d'upload de documents avec drag-and-drop
  */
-export function DocumentUpload({ marcheId, onSuccess, onCancel }: DocumentUploadProps) {
+export function DocumentUpload({ marcheId, opportuniteId, onSuccess, onCancel }: DocumentUploadProps) {
   const router = useRouter()
   const [file, setFile] = useState<File | null>(null)
   const [isDragging, setIsDragging] = useState(false)
@@ -170,6 +172,7 @@ export function DocumentUpload({ marcheId, onSuccess, onCancel }: DocumentUpload
         type,
         fileName: file.name,
         marcheId: marcheId || undefined,
+        opportuniteId: opportuniteId || undefined,
       })
 
       if (!urlResult.success) {
@@ -194,6 +197,7 @@ export function DocumentUpload({ marcheId, onSuccess, onCancel }: DocumentUpload
         description: description || undefined,
         dateValidite: dateValidite ? new Date(dateValidite).toISOString() : undefined,
         marcheId: marcheId || undefined,
+        opportuniteId: opportuniteId || undefined,
         tags: tags || undefined,
       })
 

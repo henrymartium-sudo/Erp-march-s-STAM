@@ -1,3 +1,4 @@
+import { estCautionActive } from "@/lib/cautions/regles";
 import { Suspense } from "react";
 import { Metadata } from "next";
 import { requireAuth, canWrite, canExport } from "@/lib/utils/permissions";
@@ -16,6 +17,12 @@ import { serializeMarche } from "@/lib/utils/serialize";
 import { formatMontant } from "@/lib/utils/format";
 import { DataPagination } from "@/components/ui/data-pagination";
 import { shouldShowPagination } from "@/lib/utils/pagination";
+import { redirect } from "next/navigation";
+import { lireOngletCautions, peutVoirParBanque } from "@/lib/cautions/onglets";
+import { peutGererBanques } from "@/lib/banques/regles";
+import { getRapportBanques } from "@/lib/actions/banques";
+import { OngletsCautions } from "@/components/cautions/onglets-cautions";
+import { ParBanque } from "@/components/cautions/par-banque";
 
 export const dynamic = 'force-dynamic'
 
@@ -35,6 +42,8 @@ interface CautionsPageProps {
     dateEcheanceDebut?: string;
     dateEcheanceFin?: string;
     page?: string;
+    onglet?: string;
+    banque?: string;
   }>;
 }
 
@@ -86,6 +95,38 @@ export default async function CautionsPage({ searchParams }: CautionsPageProps) 
   const userCanWrite = canWrite(role);
   const userCanExport = canExport(role);
   const params = await searchParams;
+  const onglet = lireOngletCautions(params.onglet);
+  const voitParBanque = peutVoirParBanque(role);
+
+  // « Par banque » : ADMIN et AVANCE, refus aussi par lien direct.
+  if (onglet === "par-banque") {
+    if (!voitParBanque) redirect("/cautions");
+    const rapport = await getRapportBanques();
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Cautions & Garanties" description="Gestion et suivi des cautions bancaires" />
+        <OngletsCautions onglet="par-banque">
+          {rapport.success ? (
+            <ParBanque
+              banques={rapport.data.banques}
+              sansBanque={rapport.data.sansBanque}
+              banqueId={params.banque}
+              aujourdHui={new Date()}
+              peutGerer={peutGererBanques(role)}
+            />
+          ) : (
+            <Card className="border-destructive">
+              <CardHeader>
+                <CardTitle className="text-destructive">Erreur</CardTitle>
+                <CardDescription>Impossible de charger les banques : {rapport.error}</CardDescription>
+              </CardHeader>
+              <CardContent><RetryButton /></CardContent>
+            </Card>
+          )}
+        </OngletsCautions>
+      </div>
+    );
+  }
 
   // Parse page number
   const currentPage = Number(params.page) || 1;
@@ -129,9 +170,9 @@ export default async function CautionsPage({ searchParams }: CautionsPageProps) 
   const cautions = rawCautions.map(serializeCaution);
 
   // Calculs statistiques côté serveur
-  const activeCautions = cautions.filter((c) => c.statut === "ACTIVE");
+  const activeCautions = cautions.filter((c) => estCautionActive(c.statut));
   const criticalCount = cautions.filter((c) => {
-    if (c.statut !== "ACTIVE" || !c.dateEcheance) return false;
+    if (!estCautionActive(c.statut) || !c.dateEcheance) return false;
     const jours = Math.ceil(
       (new Date(c.dateEcheance).getTime() - Date.now()) /
         (1000 * 60 * 60 * 24)
@@ -174,6 +215,7 @@ export default async function CautionsPage({ searchParams }: CautionsPageProps) 
         }
       />
 
+      <CadreListe avecOnglets={voitParBanque}>
       {/* Statistiques rapides */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
@@ -220,6 +262,7 @@ export default async function CautionsPage({ searchParams }: CautionsPageProps) 
       {shouldShowPagination(pagination.totalItems) && (
         <DataPagination pagination={pagination} />
       )}
+      </CadreListe>
     </div>
   );
 }
@@ -235,4 +278,10 @@ function CautionsListSkeleton() {
       </div>
     </div>
   );
+}
+
+/** Onglet « Liste » : sous les onglets pour ADMIN et AVANCE, seul pour les autres rôles. */
+function CadreListe({ avecOnglets, children }: { avecOnglets: boolean; children: React.ReactNode }) {
+  if (avecOnglets) return <OngletsCautions onglet="liste">{children}</OngletsCautions>;
+  return <div className="space-y-6">{children}</div>;
 }

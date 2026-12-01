@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { liberationAutorisee, MESSAGE_LIBERATION_REFUSEE } from '@/lib/cautions/regles'
 
 // ============================================================================
 // ENUMS ZOD (alignés avec Prisma)
@@ -68,16 +69,12 @@ const baseCautionSchema = z.object({
 
   statut: statutCautionEnum.default('ACTIVE'),
 
-  banqueNom: z
+  // Banque de la liste fermée (ADR 0001). Le nom libre `banqueNom` n'est plus une entrée :
+  // l'action serveur le recopie depuis la banque choisie ; le contact passe sur la fiche banque.
+  banqueId: z
     .string()
-    .min(1, 'Le nom de la banque est requis')
-    .max(200, 'Le nom de la banque ne peut pas dépasser 200 caractères'),
-
-  banqueContact: z
-    .string()
-    .max(200, 'Le contact ne peut pas dépasser 200 caractères')
-    .optional()
-    .nullable(),
+    .min(1, 'Choisissez une banque')
+    .cuid('Banque invalide'),
 
   // Relation avec le marché (optionnelle - une caution peut être créée sans marché)
   marcheId: z.string().cuid('ID de marché invalide').optional().or(z.literal('')),
@@ -97,12 +94,11 @@ export const cautionSchema = baseCautionSchema.superRefine((data, ctx) => {
     })
   }
 
-  // Validation : les cautions de SOUMISSION d'un marché ne peuvent pas avoir le statut LIBEREE.
-  // Une caution de soumission rattachée à une opportunité peut être libérée : elle se suit jusqu'à sa libération.
-  if (data.type === 'SOUMISSION' && data.statut === 'LIBEREE' && !data.opportuniteId) {
+  // Libération : règle unique (lib/cautions/regles.ts, liberationAutorisee).
+  if (data.statut === 'LIBEREE' && !liberationAutorisee(data)) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: 'Une caution de soumission ne peut pas être libérée (elle est remplacée par la caution de bonne exécution)',
+      message: MESSAGE_LIBERATION_REFUSEE,
       path: ['statut'],
     })
   }
@@ -142,10 +138,10 @@ export const createCautionServerSchema = baseCautionSchema
       })
     }
 
-    if (data.type === 'SOUMISSION' && data.statut === 'LIBEREE') {
+    if (data.statut === 'LIBEREE' && !liberationAutorisee(data)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'Une caution de soumission ne peut pas être libérée',
+        message: MESSAGE_LIBERATION_REFUSEE,
         path: ['statut'],
       })
     }
@@ -169,6 +165,21 @@ export const updateCautionSchema = baseCautionSchema.partial().extend({
 
 // Schéma pour modification avec preprocessing
 export const updateCautionServerSchema = updateCautionSchema.extend(preprocessedDateFields)
+
+// Boutons rapides du rapport par banque (DOMAINE.md, « Démarche en attente »)
+export const typeDemarcheEnum = z.enum(['PROROGATION', 'MAINLEVEE'])
+
+export const noterDemarcheSchema = z.object({
+  id: z.string().cuid(),
+  type: typeDemarcheEnum,
+  date: z.preprocess(preprocessDate, z.date({ error: 'La date de la démarche est requise' }))
+    .refine((d) => d <= new Date(), 'La date de la démarche ne peut pas être dans le futur'),
+})
+
+export const nouvelleEcheanceSchema = z.object({
+  id: z.string().cuid(),
+  dateEcheance: z.preprocess(preprocessDate, z.date({ error: 'La nouvelle échéance est requise' })),
+})
 
 // Schéma pour les filtres
 export const cautionFiltersSchema = z.object({

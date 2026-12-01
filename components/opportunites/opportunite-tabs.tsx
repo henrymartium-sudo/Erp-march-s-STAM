@@ -2,12 +2,14 @@
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
-const ONGLETS = ['infos', 'lots', 'pieces', 'cautions'] as const
+const ONGLETS = ['infos', 'lots', 'pieces', 'documents', 'cautions'] as const
 type Onglet = (typeof ONGLETS)[number]
 
 export function OpportuniteTabs({
-  infos, lots, pieces, nbLots, cautions, nbCautions = 0,
+  infos, lots, pieces, documents, nbLots, cautions, nbCautions = 0,
 }: {
+  /** Documents déposés sur l'opportunité (PV d'ouverture, notamment). */
+  documents: React.ReactNode
   infos: React.ReactNode
   lots: React.ReactNode
   pieces: React.ReactNode
@@ -32,11 +34,13 @@ export function OpportuniteTabs({
         <TabsTrigger value="infos">Informations</TabsTrigger>
         <TabsTrigger value="lots">Lots &amp; dossiers ({nbLots})</TabsTrigger>
         <TabsTrigger value="pieces">Pièces communes</TabsTrigger>
+        <TabsTrigger value="documents">Documents</TabsTrigger>
         {cautions !== undefined && <TabsTrigger value="cautions">Cautions ({nbCautions})</TabsTrigger>}
       </TabsList>
       <TabsContent value="infos">{infos}</TabsContent>
       <TabsContent value="lots">{lots}</TabsContent>
       <TabsContent value="pieces">{pieces}</TabsContent>
+      <TabsContent value="documents">{documents}</TabsContent>
       {cautions !== undefined && <TabsContent value="cautions">{cautions}</TabsContent>}
     </Tabs>
   )

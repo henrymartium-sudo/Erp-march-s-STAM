@@ -1,5 +1,6 @@
 'use server'
 
+import { STATUT_CAUTION_ACTIVE } from '@/lib/cautions/regles'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { StatutMarche } from '@prisma/client'
@@ -27,7 +28,7 @@ export async function changerStatutMarche(
       where: { id: marcheId },
       select: {
         statut: true,
-        _count: { select: { cautions: { where: { statut: 'ACTIVE' } } } },
+        _count: { select: { cautions: { where: { statut: STATUT_CAUTION_ACTIVE } } } },
       },
     })
 

@@ -9,7 +9,8 @@ import {
   type ElementLie, type LotPilotage, type StatutFactureLite,
 } from '@/lib/pilotage/calculs'
 import { STATUTS_AVANT_SOUMISSION } from '@/lib/utils/opportunite-filters'
-import { cautionEncoreNecessaire, DELAI_PAIEMENT_DEFAUT, echeanceFacture, type CautionEcheances, type FactureEcheances } from './a-traiter'
+import { DELAI_PAIEMENT_DEFAUT, echeanceFacture, type CautionEcheances, type FactureEcheances } from './a-traiter'
+import { cautionEncoreNecessaire, estNonSoldee, SEUIL_PROROGATION_JOURS, SEUIL_RELANCE_JOURS } from '@/lib/cautions/regles'
 import { joursDepuis } from './dates'
 
 export type EtatVoyant = 'vert' | 'ambre' | 'rouge' | 'gris'
@@ -83,14 +84,14 @@ export function voyantResteAFacturer(marches: MarcheReception[], aujourdHui: Dat
 
 // ── 2. Cautions encore nécessaires ──────────────────────────────────────────
 
-const JOURS_CAUTION_ROUGE = 7
-const JOURS_CAUTION_AMBRE = 30
+const JOURS_CAUTION_ROUGE = SEUIL_RELANCE_JOURS
+const JOURS_CAUTION_AMBRE = SEUIL_PROROGATION_JOURS
 
 export function voyantCautions(
   cautions: CautionEcheances[], aujourdHui: Date,
 ): Voyant<{ sous30: number; plusProcheDansJours: number | null; elements: ElementLie[] }> {
   const suivies = cautions
-    .filter((c) => (c.statut === 'ACTIVE' || c.statut === 'EXPIREE') && cautionEncoreNecessaire(c))
+    .filter((c) => estNonSoldee(c.statut) && cautionEncoreNecessaire(c))
     .map((c) => ({ c, dansJours: -joursDepuis(c.dateEcheance, aujourdHui) }))
     .sort((a, b) => a.dansJours - b.dansJours)
   const sous30 = suivies.filter((s) => s.dansJours <= JOURS_CAUTION_AMBRE)

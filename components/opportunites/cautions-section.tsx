@@ -1,3 +1,4 @@
+import { estCautionActive } from '@/lib/cautions/regles'
 import Link from 'next/link'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -18,7 +19,7 @@ export function CautionsSection({
   canWrite: boolean
 }) {
   const serialisees = cautions.map(serializeCaution)
-  const actives = serialisees.filter((c) => c.statut === 'ACTIVE').length
+  const actives = serialisees.filter((c) => estCautionActive(c.statut)).length
   const lienCreation = `/cautions/nouvelle?opportuniteId=${opportuniteId}`
 
   return (

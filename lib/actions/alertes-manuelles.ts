@@ -1,5 +1,6 @@
 "use server";
 
+import { STATUT_CAUTION_ACTIVE } from "@/lib/cautions/regles";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db/prisma";
 import { requireAuth, requireRole } from "@/lib/utils/permissions";
@@ -78,7 +79,7 @@ export async function getAlertesActuelles(): Promise<
     const cautions = await prisma.caution.findMany({
       where: {
         dateEcheance: { lte: treateJoursDate },
-        statut: "ACTIVE",
+        statut: STATUT_CAUTION_ACTIVE,
       },
       include: {
         marche: {

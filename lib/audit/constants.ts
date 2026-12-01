@@ -28,6 +28,7 @@ export const AUDIT_ENTITY = {
   DOSSIER_OFFRE:  'DOSSIER_OFFRE',
   USER:           'USER',
   LOT:            'LOT',
+  BANQUE:         'BANQUE',
 } as const
 
 export type AuditEntity = typeof AUDIT_ENTITY[keyof typeof AUDIT_ENTITY]
@@ -46,6 +47,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   DOSSIER_OFFRE:  'Dossier d\'offre',
   USER:           'Utilisateur',
   LOT:            'Lot',
+  BANQUE:         'Banque',
 }
 
 export const ACTION_LABELS: Record<string, string> = {

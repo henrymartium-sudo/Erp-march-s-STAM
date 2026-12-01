@@ -1,11 +1,14 @@
 'use server'
 
+import { STATUT_CAUTION_ACTIVE, STATUTS_CAUTION_SOLDEE, estSoldee, reponseBanqueSaisie, liberationAutorisee, MESSAGE_LIBERATION_REFUSEE } from '@/lib/cautions/regles'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/db/prisma'
 import {
   createCautionServerSchema,
   updateCautionServerSchema,
   cautionFiltersSchema,
+  noterDemarcheSchema,
+  nouvelleEcheanceSchema,
 } from '@/lib/validations/caution'
 import { requireAuth, requireMarcheWrite, requireDelete } from '@/lib/utils/permissions'
 import { logAction } from '@/lib/audit/logAction'
@@ -65,6 +68,14 @@ async function contexteMarche(marcheId: string): Promise<ContexteCautionsMarche 
   return { issuDOpportunite: opportunite !== null, opportunite }
 }
 
+/** Nom d'une banque choisissable pour une caution (existante et active), `null` sinon. */
+async function nomBanqueActive(banqueId: string): Promise<string | null> {
+  const banque = await prisma.banque.findUnique({ where: { id: banqueId }, select: { nom: true, actif: true } })
+  return banque?.actif ? banque.nom : null
+}
+
+const MESSAGE_BANQUE_INDISPONIBLE = 'La banque choisie n\'existe pas ou est archivée'
+
 // ============================================================================
 // CREATE
 // ============================================================================
@@ -76,6 +87,12 @@ export async function createCaution(data: unknown): Promise<ActionResult<Caution
 
     // 2. Validation avec Zod
     const validatedData = createCautionServerSchema.parse(data)
+
+    // 2 bis. Banque de la liste fermée, active ; son nom est recopié dans `banqueNom` pour l'ancien code (ADR 0001)
+    const banqueNom = await nomBanqueActive(validatedData.banqueId)
+    if (!banqueNom) {
+      return { success: false, error: MESSAGE_BANQUE_INDISPONIBLE }
+    }
 
     // 3. Vérification que le marché existe (si marcheId est fourni)
     if (validatedData.marcheId && validatedData.marcheId !== '') {
@@ -132,8 +149,8 @@ export async function createCaution(data: unknown): Promise<ActionResult<Caution
       dateEmission: validatedData.dateEmission,
       dateEcheance: validatedData.dateEcheance,
       statut: validatedData.statut,
-      banqueNom: validatedData.banqueNom,
-      banqueContact: validatedData.banqueContact,
+      banqueId: validatedData.banqueId,
+      banqueNom,
       userId: session.user.id,
     }
 
@@ -234,7 +251,10 @@ export async function updateCaution(data: unknown): Promise<ActionResult<Caution
     const validatedData = updateCautionServerSchema.parse(data)
     // Le rattachement à une opportunité ne se modifie pas ici ; un lien vide (« ») ne change rien
     const { id, opportuniteId: _opportuniteId, ...fields } = validatedData
-    const updateData = { ...fields, marcheId: fields.marcheId || undefined }
+    const updateData: Prisma.CautionUncheckedUpdateInput & { marcheId?: string; type?: Caution['type'] } = {
+      ...fields,
+      marcheId: fields.marcheId || undefined,
+    }
 
     // 3. Vérification que la caution existe
     const existingCaution = await prisma.caution.findUnique({
@@ -282,6 +302,14 @@ export async function updateCaution(data: unknown): Promise<ActionResult<Caution
     // que s'il change ou si la caution change de marché (une caution déjà saisie reste modifiable)
     const marcheCibleId = updateData.marcheId ?? existingCaution.marcheId
     const typeFinal = updateData.type ?? existingCaution.type
+
+    // Libération : règle unique ; une donnée déjà libérée qu'on ne touche pas n'est pas bloquée.
+    const statutFinal = updateData.statut ?? existingCaution.statut
+    if (statutFinal === 'LIBEREE' && (existingCaution.statut !== 'LIBEREE' || typeFinal !== existingCaution.type)
+      && !liberationAutorisee({ type: typeFinal, opportuniteId: existingCaution.opportuniteId })) {
+      return { success: false, error: MESSAGE_LIBERATION_REFUSEE }
+    }
+
     if (
       marcheCibleId &&
       (typeFinal !== existingCaution.type || marcheCibleId !== existingCaution.marcheId)
@@ -292,11 +320,29 @@ export async function updateCaution(data: unknown): Promise<ActionResult<Caution
       }
     }
 
+    // 4 ter. Changement de banque : banque active seulement, nom recopié pour l'ancien code (ADR 0001)
+    if (fields.banqueId && fields.banqueId !== existingCaution.banqueId) {
+      const banqueNom = await nomBanqueActive(fields.banqueId)
+      if (!banqueNom) {
+        return { success: false, error: MESSAGE_BANQUE_INDISPONIBLE }
+      }
+      updateData.banqueNom = banqueNom
+    }
+
+    // 4 quater. Réponse de la banque saisie (échéance ou statut changé) : la démarche en attente s'efface (Q3)
+    const demarcheEffacee = existingCaution.demarcheType !== null
+      && reponseBanqueSaisie(existingCaution, { statut: fields.statut, dateEcheance: fields.dateEcheance })
+    if (demarcheEffacee) {
+      updateData.demarcheType = null
+      updateData.demarcheDate = null
+    }
+
     // 5. Mise à jour dans Prisma
     const caution = await prisma.caution.update({
       where: { id },
       data: updateData,
     })
+    if (demarcheEffacee) await journaliserDemarche(session, existingCaution, 'effacée')
 
     // 6. Revalidation du cache Next.js
     revalidatePath('/cautions')
@@ -364,6 +410,124 @@ export async function updateCaution(data: unknown): Promise<ActionResult<Caution
       success: false,
       error: 'Une erreur inattendue est survenue lors de la modification de la caution',
     }
+  }
+}
+
+// ============================================================================
+// DÉMARCHES ET CORRECTIONS RAPIDES (rapport par banque)
+// ============================================================================
+
+type SessionEcriture = Awaited<ReturnType<typeof requireMarcheWrite>>
+
+/** Une ligne d'audit par démarche notée ou effacée : c'est l'historique des démarches (Q3). */
+async function journaliserDemarche(
+  session: SessionEcriture,
+  c: Pick<Caution, 'id' | 'reference' | 'demarcheType' | 'demarcheDate'>,
+  evenement: 'notée' | 'effacée',
+) {
+  await logAction({
+    userId:     session.user.id,
+    userEmail:  session.user.email,
+    action:     AUDIT_ACTION.UPDATE,
+    entityType: AUDIT_ENTITY.CAUTION,
+    entityId:   c.id,
+    metadata:   { reference: c.reference, demarche: evenement, demarcheType: c.demarcheType, demarcheDate: c.demarcheDate?.toISOString() ?? null },
+  })
+}
+
+function revaliderCaution(id: string) {
+  revalidatePath('/cautions')
+  revalidatePath(`/cautions/${id}`)
+  revalidatePath('/')
+}
+
+function erreurRapide(error: unknown, quoi: string): { success: false; error: string } {
+  if (error instanceof Error && error.message.includes('Non authentifié')) return { success: false, error: 'Vous devez être connecté' }
+  if (error instanceof Error && error.message.includes('Non autorisé')) return { success: false, error: 'Vous n\'avez pas les permissions pour modifier une caution' }
+  if (error instanceof ZodError) return { success: false, error: error.issues.map((e) => e.message).join(', ') }
+  console.error(`Erreur lors de ${quoi}:`, error)
+  return { success: false, error: `Une erreur inattendue est survenue lors de ${quoi}` }
+}
+
+/** Caution modifiable par un bouton rapide : existante et non soldée. */
+async function cautionNonSoldee(id: string): Promise<Caution | string> {
+  const c = await prisma.caution.findUnique({ where: { id } })
+  if (!c) return 'La caution n\'existe pas'
+  if (estSoldee(c.statut)) return 'Cette caution est déjà libérée ou appelée'
+  return c
+}
+
+/** Réponse de la banque (nouvelle échéance ou statut) : écrit la donnée et efface la démarche en attente. */
+async function enregistrerReponseBanque(
+  session: SessionEcriture,
+  existante: Caution,
+  reponse: { statut?: StatutCaution; dateEcheance?: Date },
+): Promise<Caution> {
+  const effacer = existante.demarcheType !== null && reponseBanqueSaisie(existante, reponse)
+  const caution = await prisma.caution.update({
+    where: { id: existante.id },
+    data: { ...reponse, ...(effacer ? { demarcheType: null, demarcheDate: null } : {}) },
+  })
+  await logAction({
+    userId:     session.user.id,
+    userEmail:  session.user.email,
+    action:     AUDIT_ACTION.UPDATE,
+    entityType: AUDIT_ENTITY.CAUTION,
+    entityId:   caution.id,
+    metadata:   { reference: caution.reference, statut: caution.statut, dateEcheance: caution.dateEcheance.toISOString() },
+  })
+  if (effacer) await journaliserDemarche(session, existante, 'effacée')
+  revaliderCaution(caution.id)
+  return caution
+}
+
+/** « Démarche lancée le… » : prorogation ou mainlevée demandée, en attente de la réponse de la banque. */
+export async function noterDemarcheCaution(data: unknown): Promise<ActionResult<Caution>> {
+  try {
+    const session = await requireMarcheWrite()
+    const v = noterDemarcheSchema.parse(data)
+    const existante = await cautionNonSoldee(v.id)
+    if (typeof existante === 'string') return { success: false, error: existante }
+
+    const caution = await prisma.caution.update({ where: { id: v.id }, data: { demarcheType: v.type, demarcheDate: v.date } })
+    await journaliserDemarche(session, caution, 'notée')
+    revaliderCaution(caution.id)
+    return { success: true, data: caution }
+  } catch (error) {
+    return erreurRapide(error, 'la note de la démarche')
+  }
+}
+
+/** « Marquer libérée » : la banque a donné mainlevée. */
+export async function marquerCautionLiberee(id: string): Promise<ActionResult<Caution>> {
+  try {
+    const session = await requireMarcheWrite()
+    const existante = await cautionNonSoldee(id)
+    if (typeof existante === 'string') return { success: false, error: existante }
+    if (!liberationAutorisee(existante)) return { success: false, error: MESSAGE_LIBERATION_REFUSEE }
+    return { success: true, data: await enregistrerReponseBanque(session, existante, { statut: 'LIBEREE' }) }
+  } catch (error) {
+    return erreurRapide(error, 'la libération de la caution')
+  }
+}
+
+/** « Nouvelle échéance » : la banque a prorogé la caution ; une caution expirée redevient active. */
+export async function saisirNouvelleEcheance(data: unknown): Promise<ActionResult<Caution>> {
+  try {
+    const session = await requireMarcheWrite()
+    const v = nouvelleEcheanceSchema.parse(data)
+    const existante = await cautionNonSoldee(v.id)
+    if (typeof existante === 'string') return { success: false, error: existante }
+    if (v.dateEcheance <= existante.dateEmission) {
+      return { success: false, error: 'La nouvelle échéance doit être postérieure à la date d\'émission' }
+    }
+    if (v.dateEcheance <= new Date()) {
+      return { success: false, error: 'La nouvelle échéance doit être dans le futur' }
+    }
+    const reponse = { dateEcheance: v.dateEcheance, ...(existante.statut === 'EXPIREE' ? { statut: STATUT_CAUTION_ACTIVE } : {}) }
+    return { success: true, data: await enregistrerReponseBanque(session, existante, reponse) }
+  } catch (error) {
+    return erreurRapide(error, 'la saisie de la nouvelle échéance')
   }
 }
 
@@ -512,17 +676,17 @@ function buildNiveauAlerteWhere(niveau: NiveauAlerte): Prisma.CautionWhereInput 
       return {
         OR: [
           { statut: 'EXPIREE' },
-          { statut: 'ACTIVE', dateEcheance: { lt: borne(0) } },
+          { statut: STATUT_CAUTION_ACTIVE, dateEcheance: { lt: borne(0) } },
         ],
       }
     case 'CRITIQUE':
       return {
-        statut: 'ACTIVE',
+        statut: STATUT_CAUTION_ACTIVE,
         dateEcheance: { gte: borne(0), lt: borne(ALERTE_CAUTION_SEUILS.CRITIQUE) },
       }
     case 'ATTENTION':
       return {
-        statut: 'ACTIVE',
+        statut: STATUT_CAUTION_ACTIVE,
         dateEcheance: {
           gte: borne(ALERTE_CAUTION_SEUILS.CRITIQUE),
           lt: borne(ALERTE_CAUTION_SEUILS.ATTENTION),
@@ -530,7 +694,7 @@ function buildNiveauAlerteWhere(niveau: NiveauAlerte): Prisma.CautionWhereInput 
       }
     case 'INFO':
       return {
-        statut: 'ACTIVE',
+        statut: STATUT_CAUTION_ACTIVE,
         dateEcheance: {
           gte: borne(ALERTE_CAUTION_SEUILS.ATTENTION),
           lt: borne(ALERTE_CAUTION_SEUILS.INFO),
@@ -540,8 +704,8 @@ function buildNiveauAlerteWhere(niveau: NiveauAlerte): Prisma.CautionWhereInput 
     case 'AUCUN':
       return {
         OR: [
-          { statut: { in: ['LIBEREE', 'APPELEE'] } },
-          { statut: 'ACTIVE', dateEcheance: { gte: borne(ALERTE_CAUTION_SEUILS.INFO) } },
+          { statut: { in: STATUTS_CAUTION_SOLDEE } },
+          { statut: STATUT_CAUTION_ACTIVE, dateEcheance: { gte: borne(ALERTE_CAUTION_SEUILS.INFO) } },
         ],
       }
   }
